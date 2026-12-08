@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WheelThrowing3D | 物理擬真3D陶藝拉坯工坊系統</title>
+
+  <!-- Font Awesome 6 Free（全站統一使用 Font Awesome 圖示） -->
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  />
+
+  <!-- Google Fonts：優雅襯線與現代無襯線字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Playfair+Display:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D 畫布主容器 -->
+  <div id="canvas-container" aria-label="3D 手拉坯互動工作區"></div>
+
+  <!-- 載入遮罩 -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <i class="fa-solid fa-compact-disc fa-spin loading-icon"></i>
+      <h2>WheelThrowing3D | 物理擬真3D陶藝拉坯工坊系統</h2>
+      <p>正在準備陶藝工作室與物理引擎...</p>
+    </div>
+  </div>
+
+  <!-- 頂部導覽列 -->
+  <header class="top-bar">
+    <div class="brand-area">
+      <div class="brand-badge">
+        <i class="fa-solid fa-hands-holding-circle"></i>
+      </div>
+      <div class="brand-text">
+        <h1 class="site-title">WheelThrowing3D | 物理擬真3D陶藝拉坯工坊系統</h1>
+      </div>
+    </div>
+
+    <!-- 創作階段切換（拉坯塑形 / 上釉窯燒） -->
+    <nav class="stage-switcher" aria-label="創作階段">
+      <button id="stage-throw" class="stage-btn active" data-stage="throwing">
+        <i class="fa-solid fa-hand-sparkles"></i>
+        <span>拉坯塑形</span>
+      </button>
+      <button id="stage-glaze" class="stage-btn" data-stage="glazing">
+        <i class="fa-solid fa-fire-flame-curved"></i>
+        <span>上釉窯燒</span>
+      </button>
+    </nav>
+
+    <!-- 頂部快捷功能列 -->
+    <div class="top-actions">
+      <button id="btn-undo" class="icon-btn" title="復原 (Ctrl+Z)" aria-label="復原">
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <button id="btn-redo" class="icon-btn" title="重做 (Ctrl+Y)" aria-label="重做">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <button id="btn-camera-mode" class="icon-btn" title="切換：塑形模式 / 旋轉視角模式 (按住右鍵亦可旋轉視角)" aria-label="切換視角模式">
+        <i class="fa-solid fa-video"></i>
+      </button>
+      <button id="btn-reset-view" class="icon-btn" title="重置鏡頭角度" aria-label="重置鏡頭">
+        <i class="fa-solid fa-crosshairs"></i>
+      </button>
+      <button id="btn-audio" class="icon-btn" title="開啟 / 關閉陶藝音效" aria-label="音效開關">
+        <i class="fa-solid fa-volume-xmark"></i>
+      </button>
+      <button id="btn-help" class="icon-btn" title="操作指南與物理說明" aria-label="操作指南">
+        <i class="fa-solid fa-circle-question"></i>
+      </button>
+      <button id="btn-toggle-panels" class="icon-btn mobile-only" title="展開 / 收合工具面板" aria-label="切換工具面板">
+        <i class="fa-solid fa-sliders"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 即時物理狀態 HUD（頂部中央下方） -->
+  <aside class="physics-hud" aria-label="物理引擎即時遙測">
+    <div class="hud-pill" title="轉盤轉速 (RPM)">
+      <i class="fa-solid fa-gauge-high"></i>
+      <span id="hud-rpm">120 RPM</span>
+    </div>
+    <div class="hud-pill" title="陶土表面含水量">
+      <i class="fa-solid fa-droplet"></i>
+      <span id="hud-moisture">78%</span>
+    </div>
+    <div class="hud-pill" title="坯體總高度">
+      <i class="fa-solid fa-arrows-up-down"></i>
+      <span id="hud-height">11.0 cm</span>
+    </div>
+    <div class="hud-pill" title="結構穩定度（過薄或轉速過快可能離心變形）">
+      <i class="fa-solid fa-shield-halved"></i>
+      <span id="hud-stability">穩定</span>
+    </div>
+  </aside>
+
+  <!-- 左側工具列：拉坯塑形工具 / 上釉工具 -->
+  <aside id="left-panel" class="side-panel left-panel">
+    <!-- 階段一：拉坯工具 -->
+    <div id="throwing-tools" class="panel-section">
+      <div class="panel-header">
+        <i class="fa-solid fa-toolbox"></i>
+        <span>拉坯工具</span>
+      </div>
+      <div class="tool-grid">
+        <button class="tool-btn active" data-tool="shape" title="外部按壓收口或向外擴張，向上拖曳可同步拉高坯體">
+          <i class="fa-solid fa-hand"></i>
+          <span>雙手塑形</span>
+        </button>
+        <button class="tool-btn" data-tool="pull" title="專注將壁厚向上拉高延伸（體積守恆）">
+          <i class="fa-solid fa-arrow-up-from-bracket"></i>
+          <span>向上拉高</span>
+        </button>
+        <button class="tool-btn" data-tool="hollow" title="從頂部中央向下掏空，塑出器皿內部空間">
+          <i class="fa-solid fa-arrow-down-to-line"></i>
+          <span>開孔掏空</span>
+        </button>
+        <button class="tool-btn" data-tool="expand" title="由內向外撐開器皿腹徑，塑造飽滿弧度">
+          <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+          <span>內撐擴腹</span>
+        </button>
+        <button class="tool-btn" data-tool="smooth" title="濕海綿撫平表面凹凸與消除偏心抖動">
+          <i class="fa-solid fa-soap"></i>
+          <span>海綿修平</span>
+        </button>
+        <button class="tool-btn" data-tool="trim" title="修坯刀刻劃清晰稜線、竹節紋與造型折角">
+          <i class="fa-solid fa-pen-nib"></i>
+          <span>修坯刻紋</span>
+        </button>
+        <button class="tool-btn" data-tool="water" title="噴灑清水潤滑陶土，降低摩擦並增加光澤">
+          <i class="fa-solid fa-spray-can-sparkles"></i>
+          <span>加水潤滑</span>
+        </button>
+        <button class="tool-btn" data-tool="center" title="定中心：將搖晃偏心的陶土重新穩固居中">
+          <i class="fa-solid fa-bullseye"></i>
+          <span>定心歸位</span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="panel-header">
+        <i class="fa-solid fa-shapes"></i>
+        <span>快速範本</span>
+      </div>
+      <div class="preset-row">
+        <button class="chip-btn" data-preset="cylinder" title="原始泥團">
+          <i class="fa-solid fa-cube"></i> 泥團
+        </button>
+        <button class="chip-btn" data-preset="vase" title="細頸花瓶">
+          <i class="fa-solid fa-wine-bottle"></i> 花瓶
+        </button>
+        <button class="chip-btn" data-preset="bowl" title="敞口茶碗">
+          <i class="fa-solid fa-bowl-rice"></i> 茶碗
+        </button>
+        <button class="chip-btn" data-preset="mug" title="經典馬克杯">
+          <i class="fa-solid fa-mug-hot"></i> 陶杯
+        </button>
+      </div>
+    </div>
+
+    <!-- 階段二：上釉與窯燒工具 -->
+    <div id="glazing-tools" class="panel-section hidden">
+      <div class="panel-header">
+        <i class="fa-solid fa-palette"></i>
+        <span>經典釉色</span>
+      </div>
+      <div class="glaze-grid" id="glaze-palette">
+        <button class="glaze-swatch active" data-glaze="celadon" style="--swatch:#7ba393;" title="龍泉天青青瓷">
+          <span class="swatch-dot"></span><span>天青青瓷</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="tenmoku" style="--swatch:#2a1d17;" title="建盞黑天目釉">
+          <span class="swatch-dot"></span><span>黑釉天目</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="cobalt" style="--swatch:#254b8a;" title="青花鈷藍釉">
+          <span class="swatch-dot"></span><span>鈷藍青花</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="ivory" style="--swatch:#eae3d2;" title="溫潤象牙白釉">
+          <span class="swatch-dot"></span><span>象牙白釉</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="amber" style="--swatch:#c86a28;" title="暖橘琥珀赤釉">
+          <span class="swatch-dot"></span><span>琥珀赤釉</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="crimson" style="--swatch:#8f242c;" title="郎窯銅紅釉">
+          <span class="swatch-dot"></span><span>郎窯紅釉</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="turquoise" style="--swatch:#288c96;" title="孔雀松石藍釉">
+          <span class="swatch-dot"></span><span>孔雀藍釉</span>
+        </button>
+        <button class="glaze-swatch" data-glaze="gold" style="--swatch:#c99c3e;" title="金繕鎏金釉">
+          <span class="swatch-dot"></span><span>鎏金釉彩</span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="panel-header">
+        <i class="fa-solid fa-paintbrush"></i>
+        <span>彩繪裝飾</span>
+      </div>
+      <div class="paint-controls">
+        <button id="btn-paint-mode" class="action-btn secondary" title="點擊後可在旋轉的坯體上畫出釉彩環帶">
+          <i class="fa-solid fa-brush"></i>
+          <span>開啟環帶彩繪</span>
+        </button>
+        <div class="color-row">
+          <label for="paint-color"><i class="fa-solid fa-fill-drip"></i> 畫筆色</label>
+          <input type="color" id="paint-color" value="#1e3a8a" />
+          <button id="btn-clear-paint" class="mini-btn" title="清除手繪紋飾">
+            <i class="fa-solid fa-eraser"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <button id="btn-fire-kiln" class="action-btn primary kiln-btn">
+        <i class="fa-solid fa-fire"></i>
+        <span>入窯高溫燒製 (1280°C)</span>
+      </button>
+      <div id="kiln-status" class="kiln-status hidden">
+        <i class="fa-solid fa-temperature-high"></i>
+        <span id="kiln-temp-text">窯溫上升中 25°C</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右側參數面板：物理控制、材質與匯出 -->
+  <aside id="right-panel" class="side-panel right-panel">
+    <div class="panel-section">
+      <div class="panel-header">
+        <i class="fa-solid fa-sliders"></i>
+        <span>物理與機台參數</span>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span><i class="fa-solid fa-rotate"></i> 轉盤馬達轉速</span>
+          <strong id="val-speed">120 RPM</strong>
+        </div>
+        <input type="range" id="slider-speed" min="0" max="240" value="120" step="5" />
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span><i class="fa-solid fa-hand-fist"></i> 手部施力強度</span>
+          <strong id="val-force">60%</strong>
+        </div>
+        <input type="range" id="slider-force" min="15" max="100" value="60" step="5" />
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span><i class="fa-solid fa-circle-dot"></i> 接觸作用半徑</span>
+          <strong id="val-radius">50%</strong>
+        </div>
+        <input type="range" id="slider-radius" min="20" max="100" value="50" step="5" />
+      </div>
+
+      <div class="toggle-row">
+        <label class="toggle-label" for="toggle-physics-realism">
+          <i class="fa-solid fa-atom"></i>
+          <span>真實離心與重力</span>
+        </label>
+        <input type="checkbox" id="toggle-physics-realism" checked />
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="panel-header">
+        <i class="fa-solid fa-mountain"></i>
+        <span>陶土原料</span>
+      </div>
+      <div class="clay-grid" id="clay-selector">
+        <button class="clay-btn active" data-clay="terracotta" style="--clay:#b56143;">
+          <span class="clay-dot"></span><span>赤陶紅土</span>
+        </button>
+        <button class="clay-btn" data-clay="stoneware" style="--clay:#9c8d7d;">
+          <span class="clay-dot"></span><span>粗陶石器</span>
+        </button>
+        <button class="clay-btn" data-clay="porcelain" style="--clay:#dfd8ce;">
+          <span class="clay-dot"></span><span>高嶺白瓷</span>
+        </button>
+        <button class="clay-btn" data-clay="blackclay" style="--clay:#454240;">
+          <span class="clay-dot"></span><span>火山黑陶</span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="panel-header">
+        <i class="fa-solid fa-box-archive"></i>
+        <span>作品管理</span>
+      </div>
+      <div class="export-actions">
+        <button id="btn-snapshot" class="action-btn secondary" title="拍攝高畫質作品照並下載 PNG">
+          <i class="fa-solid fa-camera"></i>
+          <span>拍攝作品照</span>
+        </button>
+        <button id="btn-export-obj" class="action-btn secondary" title="匯出 3D 模型 (.obj) 可用於 3D 列印或 Blender">
+          <i class="fa-solid fa-cube"></i>
+          <span>匯出 3D OBJ</span>
+        </button>
+        <button id="btn-reset-clay" class="action-btn danger" title="重新放置一塊全新的陶土">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>重取新泥團</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 提示吐司訊息 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- 操作說明彈窗 -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="help-title"><i class="fa-solid fa-book-open"></i> WheelThrowing3D 操作與物理指南</h3>
+        <button id="btn-close-help" class="icon-btn" aria-label="關閉">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <ul class="help-list">
+          <li>
+            <i class="fa-solid fa-computer-mouse"></i>
+            <div>
+              <strong>左鍵／單指拉坯：</strong>直接在旋轉的陶土上按住並拖曳即可塑形。水平移動控制收口或擴張，垂直向上拖曳可帶動陶土拉高。
+            </div>
+          </li>
+          <li>
+            <i class="fa-solid fa-arrows-rotate"></i>
+            <div>
+              <strong>右鍵／視角模式：</strong>按住滑鼠右鍵拖曳可 360° 旋轉觀察視角，滾輪可縮放。手機用戶可點擊頂部 <i class="fa-solid fa-video"></i> 切換塑形與視角模式。
+            </div>
+          </li>
+          <li>
+            <i class="fa-solid fa-atom"></i>
+            <div>
+              <strong>真實手拉坯物理引擎：</strong>具備<strong>體積守恆</strong>（壓薄處自動向上延伸）、<strong>含水量摩擦</strong>（摩擦會使陶土變乾，請適時使用「加水潤滑」）、<strong>離心力與重力下垂</strong>（過快轉速或過薄器壁會產生偏心搖晃，可用「定心歸位」與「海綿修平」修正）。
+            </div>
+          </li>
+          <li>
+            <i class="fa-solid fa-fire-flame-curved"></i>
+            <div>
+              <strong>上釉與窯燒：</strong>完成造型後切換至「上釉窯燒」，挑選傳統名窯釉色、自由彩繪環帶，再點擊入窯高溫燒製獲得晶瑩釉光作品！
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 頁尾：FB 粉絲專頁於 Copyright 上方 -->
+  <footer class="site-footer">
+    <a
+      href="https://www.facebook.com/happyliyuchilltiger/"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="fb-link"
+      title="前往 快樂鯉魚秋老虎 Facebook 粉絲專頁"
+    >
+      <i class="fa-brands fa-facebook"></i>
+      <span>快樂鯉魚秋老虎</span>
+    </a>
+    <div class="copyright-text">Copyright © Liyuchiutiger Gongminshen</div>
+  </footer>
+
+  <!-- 左下角可自由拖曳的吉祥物（懸停霓虹彩色發光抖動） -->
+  <div
+    id="mascot-widget"
+    class="mascot-widget"
+    title="拖曳我可以移動到畫面任何地方！"
+    role="button"
+    tabindex="0"
+    aria-label="可拖曳吉祥物 LiyuChillGuy"
+  >
+    <img src="image/LiyuChillGuy.svg" alt="LiyuChillGuy 吉祥物" draggable="false" />
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
