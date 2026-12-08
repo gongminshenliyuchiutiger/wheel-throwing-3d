@@ -123,8 +123,7 @@ export class PotteryScene {
   _initCameraAndControls() {
     const aspect = this.container.clientWidth / this.container.clientHeight;
     this.camera = new THREE.PerspectiveCamera(40, aspect, 0.1, 80);
-    this.defaultCamPos = new THREE.Vector3(0, 3.8, 8.8);
-    this.defaultTarget = new THREE.Vector3(0, 1.55, 0);
+    this._updateDefaultCameraForAspect(aspect);
     this.camera.position.copy(this.defaultCamPos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -132,14 +131,31 @@ export class PotteryScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.minDistance = 3.6;
-    this.controls.maxDistance = 14.5;
+    this.controls.maxDistance = 16.5;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.minPolarAngle = 0.12;
-    this.controls.enablePan = false;
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = true;
+    this.controls.panSpeed = 0.85;
 
-    // 預設塑形模式下：左鍵保留給手拉坯，右鍵旋轉視角、滾輪縮放
+    // 預設塑形模式下：左鍵保留給手拉坯，右鍵平移畫面、滾輪縮放
     this.setOrbitOnlyMode(false);
     this.controls.update();
+  }
+
+  /**
+   * 依據螢幕長寬比（桌面橫式 vs 手機直式）自動計算最佳預設鏡頭距離
+   */
+  _updateDefaultCameraForAspect(aspect) {
+    if (aspect < 0.85) {
+      // 直式手機螢幕：拉遠鏡頭讓整個拉坯機轉盤與高瓶身完整呈現且不切邊
+      const pullBack = Math.min(4.2, (0.85 - aspect) * 7.8);
+      this.defaultCamPos = new THREE.Vector3(0, 4.4 + pullBack * 0.35, 9.8 + pullBack);
+      this.defaultTarget = new THREE.Vector3(0, 1.35, 0);
+    } else {
+      this.defaultCamPos = new THREE.Vector3(0, 3.8, 8.8);
+      this.defaultTarget = new THREE.Vector3(0, 1.55, 0);
+    }
   }
 
   /**
@@ -151,22 +167,22 @@ export class PotteryScene {
       this.controls.mouseButtons = {
         LEFT: THREE.MOUSE.ROTATE,
         MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: THREE.MOUSE.ROTATE,
+        RIGHT: THREE.MOUSE.PAN,
       };
       this.controls.touches = {
         ONE: THREE.TOUCH.ROTATE,
-        TWO: THREE.TOUCH.DOLLY_ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
       };
       this.container.classList.add("orbit-mode");
     } else {
       this.controls.mouseButtons = {
         LEFT: null,
-        MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.ROTATE,
+        RIGHT: THREE.MOUSE.PAN,
       };
       this.controls.touches = {
         ONE: null,
-        TWO: THREE.TOUCH.DOLLY_ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
       };
       this.container.classList.remove("orbit-mode");
     }
@@ -179,7 +195,7 @@ export class PotteryScene {
   }
 
   /**
-   * 建構擬真拉坯機與陶藝木桌台
+   * 建構擬真拉坯機與陶藝木桌臺
    */
   _initStudioWheel() {
     this.wheelGroup = new THREE.Group();
@@ -788,12 +804,161 @@ export class PotteryScene {
   }
 
   /**
-   * 拍攝目前 3D 畫布為 PNG Data URL
+   * 在拍照或錄影畫布下方繪製低調浮水印（FB 粉絲專頁與 Copyright 分開獨立控制）
    */
-  captureSnapshot() {
+  _drawOverlayWatermark(ctx, width, height, { showFb = true, showCopyright = true } = {}) {
+    if (!showFb && !showCopyright) return;
+
+    const scale = Math.max(0.75, Math.min(width, height) / 1080);
+    const bottomPad = Math.round(24 * scale);
+    const lineGap = Math.round(22 * scale);
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 6 * scale;
+
+    let currentY = height - bottomPad;
+
+    // 1. Copyright © Liyuchiutiger Gongminshen（最下方）
+    if (showCopyright) {
+      ctx.font = `500 ${Math.round(16 * scale)}px "Noto Sans TC", sans-serif`;
+      ctx.fillStyle = "rgba(214, 200, 186, 0.62)";
+      ctx.fillText("Copyright © Liyuchiutiger Gongminshen", width * 0.5, currentY);
+      currentY -= lineGap;
+    }
+
+    // 2. FB 粉絲專頁 ICON + 快樂鯉魚秋老虎（在 Copyright 上方）
+    if (showFb) {
+      const fontSize = Math.round(18 * scale);
+      ctx.font = `500 ${fontSize}px "Noto Sans TC", sans-serif`;
+      const label = "快樂鯉魚秋老虎";
+      const textW = ctx.measureText(label).width;
+      const iconR = 9 * scale;
+      const gap = 8 * scale;
+      const totalW = iconR * 2 + gap + textW;
+      const startX = width * 0.5 - totalW * 0.5;
+
+      // 低調圓形 Facebook 圖示
+      ctx.beginPath();
+      ctx.arc(startX + iconR, currentY, iconR, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(205, 194, 182, 0.68)";
+      ctx.fill();
+
+      ctx.font = `700 ${Math.round(14 * scale)}px sans-serif`;
+      ctx.fillStyle = "rgba(24, 20, 17, 0.92)";
+      ctx.fillText("f", startX + iconR + 0.5 * scale, currentY + 1 * scale);
+
+      // 粉絲專頁名稱
+      ctx.font = `500 ${fontSize}px "Noto Sans TC", sans-serif`;
+      ctx.fillStyle = "rgba(222, 210, 198, 0.72)";
+      ctx.textAlign = "left";
+      ctx.fillText(label, startX + iconR * 2 + gap, currentY);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 依指定尺寸與可選取景範圍拍攝高畫質作品照，並回傳 PNG Data URL
+   * @param {number} targetW 輸出寬度
+   * @param {number} targetH 輸出高度
+   * @param {{ showFb?: boolean, showCopyright?: boolean }} overlayOptions
+   * @param {{ x: number, y: number, w: number, h: number } | null} cropNorm 正規化取景框範圍 [0..1]
+   */
+  captureSnapshot(targetW, targetH, overlayOptions = {}, cropNorm = null) {
+    const prevRing = this.hoverRing.visible;
     this.hoverRing.visible = false;
+
+    const origW = this.container.clientWidth;
+    const origH = this.container.clientHeight;
+    const origPixelRatio = this.renderer.getPixelRatio();
+
+    const w = Math.max(256, Math.min(3840, Math.round(targetW || origW)));
+    const h = Math.max(256, Math.min(3840, Math.round(targetH || origH)));
+
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = w;
+    outCanvas.height = h;
+    const ctx = outCanvas.getContext("2d");
+
+    if (cropNorm) {
+      // 有自訂取景框：使用 2x 超取樣渲染原視角畫面，再精準裁切取景範圍輸出，畫質銳利且所見即所得
+      this.renderer.setPixelRatio(Math.min(2, Math.max(origPixelRatio, 2)));
+      this.renderer.setSize(origW, origH, false);
+      this.renderer.render(this.scene, this.camera);
+
+      const src = this.renderer.domElement;
+      const sx = cropNorm.x * src.width;
+      const sy = cropNorm.y * src.height;
+      const sw = cropNorm.w * src.width;
+      const sh = cropNorm.h * src.height;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+    } else {
+      // 無取景框：暫時切換為指定輸出解析度直接渲染高畫質 3D 畫面
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.render(this.scene, this.camera);
+      ctx.drawImage(this.renderer.domElement, 0, 0, w, h);
+    }
+
+    this._drawOverlayWatermark(ctx, w, h, overlayOptions);
+    const dataUrl = outCanvas.toDataURL("image/png");
+
+    // 立即還原原本視窗尺寸與相機長寬比
+    this.renderer.setPixelRatio(origPixelRatio);
+    this.renderer.setSize(origW, origH, false);
+    this.camera.aspect = origW / origH;
+    this.camera.updateProjectionMatrix();
+    this.hoverRing.visible = prevRing;
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL("image/png");
+
+    return dataUrl;
+  }
+
+  /**
+   * 供錄影時每幀將 3D 畫布（或自訂取景框範圍）繪製至指定尺寸的錄影畫布
+   */
+  renderFrameToCanvas(targetCanvas, targetCtx, overlayOptions = {}, cropNorm = null) {
+    const src = this.renderer.domElement;
+    const sw = src.width;
+    const sh = src.height;
+    const dw = targetCanvas.width;
+    const dh = targetCanvas.height;
+
+    if (cropNorm) {
+      const sx = cropNorm.x * sw;
+      const sy = cropNorm.y * sh;
+      const cw = cropNorm.w * sw;
+      const ch = cropNorm.h * sh;
+      targetCtx.drawImage(src, sx, sy, cw, ch, 0, 0, dw, dh);
+    } else {
+      const srcAspect = sw / sh;
+      const dstAspect = dw / dh;
+
+      let sx = 0;
+      let sy = 0;
+      let sWidth = sw;
+      let sHeight = sh;
+
+      if (srcAspect > dstAspect) {
+        sWidth = sh * dstAspect;
+        sx = (sw - sWidth) * 0.5;
+      } else if (srcAspect < dstAspect) {
+        sHeight = sw / dstAspect;
+        sy = (sh - sHeight) * 0.5;
+      }
+
+      targetCtx.drawImage(src, sx, sy, sWidth, sHeight, 0, 0, dw, dh);
+    }
+
+    this._drawOverlayWatermark(targetCtx, dw, dh, overlayOptions);
   }
 
   /**
@@ -820,8 +985,18 @@ export class PotteryScene {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h) return;
-    this.camera.aspect = w / h;
+    const prevPortrait = this.camera.aspect < 0.85;
+    const nextAspect = w / h;
+    const nextPortrait = nextAspect < 0.85;
+
+    this.camera.aspect = nextAspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this._updateDefaultCameraForAspect(nextAspect);
+
+    // 裝置旋轉（橫式↔直式）時自動調整至最適合該方向的鏡頭距離
+    if (prevPortrait !== nextPortrait) {
+      this.resetCamera();
+    }
   }
 }
